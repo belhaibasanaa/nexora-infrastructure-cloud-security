@@ -133,6 +133,10 @@ function App() {
   });
 
   const [dockerMetrics, setDockerMetrics] = useState(initialDockerMetrics);
+
+  const [pipelineRun, setPipelineRun] = useState(null);
+  const [pipelineStatus, setPipelineStatus] = useState("loading");
+  const [pipelineError, setPipelineError] = useState("");
   const [staff, setStaff] = useState([]);
   const [staffStatus, setStaffStatus] = useState("Not loaded");
 
@@ -387,6 +391,64 @@ function App() {
   }, [authenticated]);
 
   // ------------------------------------------------
+  // ------------------------------------------------
+  // GITHUB ACTIONS - LATEST CI/CD PIPELINE
+  // ------------------------------------------------
+
+  useEffect(() => {
+    if (!authenticated) return;
+
+    let cancelled = false;
+
+    const fetchLatestPipeline = async () => {
+      try {
+        const response = await fetch(
+          "https://api.github.com/repos/belhaibasanaa/nexora-infrastructure-cloud-security/actions/runs?per_page=1",
+          {
+            headers: {
+              Accept: "application/vnd.github+json",
+            },
+          }
+        );
+
+        if (!response.ok) {
+          throw new Error("Unable to retrieve GitHub Actions status.");
+        }
+
+        const data = await response.json();
+        const latestRun = data.workflow_runs?.[0];
+
+        if (cancelled) return;
+
+        if (!latestRun) {
+          setPipelineRun(null);
+          setPipelineStatus("no_runs");
+          setPipelineError("");
+          return;
+        }
+
+        setPipelineRun(latestRun);
+        setPipelineStatus("available");
+        setPipelineError("");
+      } catch (error) {
+        if (!cancelled) {
+          setPipelineStatus("unavailable");
+          setPipelineError(
+            error.message || "GitHub Actions is temporarily unavailable."
+          );
+        }
+      }
+    };
+
+    fetchLatestPipeline();
+
+    const interval = setInterval(fetchLatestPipeline, 60000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [authenticated]);
   // CLIENT MANAGEMENT - LOAD CLIENTS
   // ------------------------------------------------
 
@@ -1365,7 +1427,10 @@ function App() {
           {/* SECURITY CENTER */}
           {activePage === "Security Center" && (
             <section className="content-grid">
-              <SecurityPanel />
+              <SecurityPanel
+                pipelineRun={pipelineRun}
+                pipelineStatus={pipelineStatus}
+              />
               <div className="panel">
                 <PanelHeading
                   title="Security Assessment"
@@ -1374,28 +1439,101 @@ function App() {
                 />
                 <div className="assessment-status">
                   <div className="assessment-status-icon">
-                    <Clock3 size={24} />
+                    {pipelineRun?.status === "in_progress" ? (
+                      <Clock3 size={24} />
+                    ) : pipelineRun?.conclusion === "success" ? (
+                      <CheckCircle2 size={24} />
+                    ) : pipelineRun?.conclusion === "failure" ? (
+                      <AlertCircle size={24} />
+                    ) : (
+                      <ShieldCheck size={24} />
+                    )}
                   </div>
+
                   <div>
-                    <strong>Assessment pending</strong>
+                    <strong>
+                      {!pipelineRun
+                        ? pipelineStatus === "loading"
+                          ? "Loading latest pipeline..."
+                          : pipelineStatus === "no_runs"
+                            ? "No pipeline runs yet"
+                            : "Pipeline status unavailable"
+                        : pipelineRun.status === "in_progress"
+                          ? "Pipeline in progress"
+                          : `Pipeline ${pipelineRun.conclusion || pipelineRun.status}`}
+                    </strong>
+
                     <p>
-                      No automated security scan results are connected yet.
-                      This section will display verified results when the
-                      security scanning pipeline is implemented.
+                      {pipelineRun
+                        ? pipelineRun.display_title ||
+                          pipelineRun.name ||
+                          "NEXORA CI/CD execution"
+                        : pipelineError ||
+                          "Waiting for the latest GitHub Actions execution."}
                     </p>
                   </div>
                 </div>
+
+                {pipelineRun && (
+                  <>
+                    <div className="admin-info-row">
+                      <span>Workflow</span>
+                      <strong>{pipelineRun.name || "NEXORA CI/CD"}</strong>
+                    </div>
+
+                    <div className="admin-info-row">
+                      <span>Branch</span>
+                      <strong>{pipelineRun.head_branch || "Unknown"}</strong>
+                    </div>
+
+                    <div className="admin-info-row">
+                      <span>Commit</span>
+                      <strong>{pipelineRun.head_sha?.slice(0, 7) || "Unknown"}</strong>
+                    </div>
+
+                    <div className="admin-info-row">
+                      <span>Last execution</span>
+                      <strong>
+                        {pipelineRun.updated_at
+                          ? new Date(pipelineRun.updated_at).toLocaleString()
+                          : "Unknown"}
+                      </strong>
+                    </div>
+
+                    {pipelineRun.html_url && (
+                      <a
+                        className="text-link"
+                        href={pipelineRun.html_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        Open GitHub Actions run <ArrowUpRight size={15} />
+                      </a>
+                    )}
+                  </>
+                )}
+
                 <div className="admin-info-row">
                   <span>CSRF protection</span>
                   <strong>Configured</strong>
                 </div>
+
                 <div className="admin-info-row">
                   <span>Password hashing</span>
                   <strong>Configured</strong>
                 </div>
+
                 <div className="admin-info-row">
-                  <span>Automated scan</span>
-                  <strong>Not connected</strong>
+                  <span>CI/CD workflow</span>
+                  <strong>
+                    {pipelineRun
+                      ? pipelineRun.status === "completed"
+                        ? pipelineRun.conclusion || "Completed"
+                        : "Running"
+                      : pipelineStatus === "loading"
+                        ? "Checking"
+                        : "Unavailable"}
+                  </strong>
                 </div>
               </div>
             </section>
@@ -1682,12 +1820,30 @@ function InfrastructurePanel({
   );
 }
 
-function SecurityPanel({ onView }) {
+function SecurityPanel({
+  onView,
+  pipelineRun = null,
+  pipelineStatus = "not_checked",
+}) {
+  const statusTitle = pipelineRun
+    ? pipelineRun.status === "completed"
+      ? `Pipeline ${pipelineRun.conclusion || "completed"}`
+      : "Pipeline in progress"
+    : pipelineStatus === "loading"
+      ? "Checking CI/CD pipeline"
+      : pipelineStatus === "unavailable"
+        ? "Pipeline unavailable"
+        : "No verified pipeline run";
+
+  const statusDescription = pipelineRun
+    ? `Latest execution: ${pipelineRun.name || "NEXORA CI/CD"}`
+    : "Latest GitHub Actions execution is not available.";
+
   return (
     <div className="panel security-panel">
       <PanelHeading
         title="Security Overview"
-        subtitle="Configured application security controls"
+        subtitle="Application security controls and CI/CD"
         icon={ShieldCheck}
       />
 
@@ -1695,9 +1851,10 @@ function SecurityPanel({ onView }) {
         <div className="security-assessment-mark">
           <ShieldCheck size={30} />
         </div>
+
         <div>
-          <strong>Assessment pending</strong>
-          <span>No verified security score available yet</span>
+          <strong>{statusTitle}</strong>
+          <span>{statusDescription}</span>
         </div>
       </div>
 
@@ -1707,17 +1864,30 @@ function SecurityPanel({ onView }) {
           <span>CSRF protection</span>
           <strong>Configured</strong>
         </div>
+
         <div>
           <CheckCircle2 size={16} />
           <span>Password hashing</span>
           <strong>Configured</strong>
         </div>
+
         <div>
           <Lock size={16} />
           <span>Container non-root</span>
           <strong>Configured</strong>
         </div>
       </div>
+
+      {pipelineRun?.html_url && (
+        <a
+          className="text-link"
+          href={pipelineRun.html_url}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          View latest pipeline <ArrowUpRight size={15} />
+        </a>
+      )}
 
       {onView && (
         <button className="text-link" onClick={onView}>
@@ -1727,7 +1897,6 @@ function SecurityPanel({ onView }) {
     </div>
   );
 }
-
 function DeploymentPanel() {
   return (
     <div className="panel deployment-panel">
