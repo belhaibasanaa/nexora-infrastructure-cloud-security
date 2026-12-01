@@ -33,6 +33,8 @@ import {
   X,
   Plus,
   Save,
+  Pencil,
+  Trash2,
 } from "lucide-react";
 import "./App.css";
 import ClientInfrastructure from "./ClientInfrastructure";
@@ -83,9 +85,7 @@ async function readJsonResponse(response) {
   try {
     return text ? JSON.parse(text) : {};
   } catch {
-    throw new Error(
-      text || "The server returned an invalid response."
-    );
+    throw new Error(text || "The server returned an invalid response.");
   }
 }
 
@@ -135,19 +135,29 @@ function App() {
   const [dockerMetrics, setDockerMetrics] = useState(initialDockerMetrics);
 
   const [pipelineRun, setPipelineRun] = useState(null);
+  const [pipelineRuns, setPipelineRuns] = useState([]);
   const [pipelineStatus, setPipelineStatus] = useState("loading");
   const [pipelineError, setPipelineError] = useState("");
   const [securitySummary, setSecuritySummary] = useState(null);
   const [securitySummaryStatus, setSecuritySummaryStatus] = useState("loading");
   const [securitySummaryError, setSecuritySummaryError] = useState("");
+
   const [staff, setStaff] = useState([]);
   const [staffStatus, setStaffStatus] = useState("Not loaded");
+  const [clientSearch, setClientSearch] = useState("");
+  const [clientStatusFilter, setClientStatusFilter] = useState("All");
+  const [clientIndustryFilter, setClientIndustryFilter] = useState("All");
 
   const [showAddClientForm, setShowAddClientForm] = useState(false);
   const [clientForm, setClientForm] = useState(emptyClientForm);
   const [clientSaving, setClientSaving] = useState(false);
   const [clientError, setClientError] = useState("");
   const [clientSuccess, setClientSuccess] = useState("");
+
+  // EDIT CLIENT
+  const [editingClient, setEditingClient] = useState(null);
+  const [clientUpdating, setClientUpdating] = useState(false);
+  const [clientDeleting, setClientDeleting] = useState(false);
 
   // ------------------------------------------------
   // CSRF TOKEN + EXISTING SESSION
@@ -211,7 +221,6 @@ function App() {
     setLoginLoading(true);
 
     try {
-      // Always request a fresh token before login.
       const activeToken = await getFreshCsrfToken();
       setCsrfToken(activeToken);
 
@@ -234,8 +243,6 @@ function App() {
         throw new Error(data.message || "Invalid email or password.");
       }
 
-      // Flask login clears the previous session.
-      // Get a new token after the session has been established.
       const refreshedToken = await getFreshCsrfToken();
 
       setCsrfToken(refreshedToken);
@@ -288,6 +295,7 @@ function App() {
       setClientForm(emptyClientForm);
       setClientError("");
       setClientSuccess("");
+      setEditingClient(null);
     } catch (error) {
       window.alert(error.message || "Logout failed.");
     } finally {
@@ -394,7 +402,6 @@ function App() {
   }, [authenticated]);
 
   // ------------------------------------------------
-  // ------------------------------------------------
   // GITHUB ACTIONS - LATEST CI/CD PIPELINE
   // ------------------------------------------------
 
@@ -406,7 +413,7 @@ function App() {
     const fetchLatestPipeline = async () => {
       try {
         const response = await fetch(
-          "https://api.github.com/repos/belhaibasanaa/nexora-infrastructure-cloud-security/actions/runs?per_page=1",
+          "https://api.github.com/repos/belhaibasanaa/nexora-infrastructure-cloud-security/actions/runs?per_page=10",
           {
             headers: {
               Accept: "application/vnd.github+json",
@@ -419,9 +426,14 @@ function App() {
         }
 
         const data = await response.json();
-        const latestRun = data.workflow_runs?.[0];
+        const runs = Array.isArray(data.workflow_runs)
+          ? data.workflow_runs
+          : [];
+        const latestRun = runs[0];
 
         if (cancelled) return;
+
+        setPipelineRuns(runs);
 
         if (!latestRun) {
           setPipelineRun(null);
@@ -452,6 +464,7 @@ function App() {
       clearInterval(interval);
     };
   }, [authenticated]);
+
   // ------------------------------------------------
   // SECURITY CENTER - LATEST SECURITY SCAN SUMMARY
   // ------------------------------------------------
@@ -474,8 +487,12 @@ function App() {
 
         const data = await response.json();
 
-        if (!data.scans || !data.scans.bandit ||
-            !data.scans.trivy || !data.scans.gitleaks) {
+        if (
+          !data.scans ||
+          !data.scans.bandit ||
+          !data.scans.trivy ||
+          !data.scans.gitleaks
+        ) {
           throw new Error("Security summary format is invalid.");
         }
 
@@ -503,6 +520,8 @@ function App() {
       clearInterval(interval);
     };
   }, [authenticated]);
+
+  // ------------------------------------------------
   // CLIENT MANAGEMENT - LOAD CLIENTS
   // ------------------------------------------------
 
@@ -580,7 +599,6 @@ function App() {
     setClientSaving(true);
 
     try {
-      // Fetch a fresh CSRF token for every state-changing request.
       const activeToken = await getFreshCsrfToken();
       setCsrfToken(activeToken);
 
@@ -622,7 +640,6 @@ function App() {
           return exists ? previous : [newClient, ...previous];
         });
       } else {
-        // Reload the list if the API response does not include the new record.
         const refreshResponse = await fetch("/api/clients", {
           credentials: "same-origin",
         });
@@ -651,32 +668,214 @@ function App() {
   };
 
   // ------------------------------------------------
+  // CLIENT MANAGEMENT - EDIT CLIENT
+  // ------------------------------------------------
+
+  const handleEditClient = (company) => {
+    setClientError("");
+    setClientSuccess("");
+
+    setEditingClient({
+      id: company.id,
+      company_name: company.company_name || "",
+      contact_name: company.contact_name || "",
+      email: company.email || "",
+      industry: company.industry || "",
+      phone: company.phone || "",
+      address: company.address || "",
+      status: company.status || "Active",
+    });
+  };
+
+  const handleEditFormChange = (event) => {
+    const { name, value } = event.target;
+
+    setEditingClient((previous) => ({
+      ...previous,
+      [name]: value,
+    }));
+  };
+
+  const handleUpdateClient = async (event) => {
+    event.preventDefault();
+
+    if (!editingClient) return;
+
+    setClientError("");
+    setClientSuccess("");
+
+    const companyName = editingClient.company_name.trim();
+    const contactName = editingClient.contact_name.trim();
+    const clientEmail = editingClient.email.trim();
+
+    if (!companyName || !contactName || !clientEmail) {
+      setClientError(
+        "Company name, contact person and email address are required."
+      );
+      return;
+    }
+
+    setClientUpdating(true);
+
+    try {
+      const activeToken = await getFreshCsrfToken();
+      setCsrfToken(activeToken);
+
+      const response = await fetch(
+        `/api/clients/${editingClient.id}`,
+        {
+          method: "PATCH",
+          credentials: "same-origin",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRFToken": activeToken,
+          },
+          body: JSON.stringify({
+            company_name: companyName,
+            contact_name: contactName,
+            email: clientEmail,
+            industry: editingClient.industry.trim(),
+            phone: editingClient.phone.trim(),
+            address: editingClient.address.trim(),
+            status: editingClient.status,
+          }),
+        }
+      );
+
+      const data = await readJsonResponse(response);
+
+      if (!response.ok || data.success === false) {
+        throw new Error(
+          data.message ||
+            data.error ||
+            "Unable to update this client company."
+        );
+      }
+
+      const updatedClient = data.client || data;
+
+      setStaff((previous) =>
+        previous.map((client) =>
+          String(client.id) === String(editingClient.id)
+            ? { ...client, ...updatedClient }
+            : client
+        )
+      );
+
+      setClientSuccess(`${companyName} was updated successfully.`);
+      setEditingClient(null);
+    } catch (error) {
+      setClientError(
+        error.message || "An error occurred while updating the company."
+      );
+    } finally {
+      setClientUpdating(false);
+    }
+  };
+
+  // ------------------------------------------------
+  // CLIENT MANAGEMENT - DELETE CLIENT
+  // ------------------------------------------------
+
+  const handleDeleteClient = async (company) => {
+    const confirmed = window.confirm(
+      `Are you sure you want to delete "${company.company_name}"?\n\nThis action cannot be undone.`
+    );
+
+    if (!confirmed) return;
+
+    setClientError("");
+    setClientSuccess("");
+    setClientDeleting(true);
+
+    try {
+      const activeToken = await getFreshCsrfToken();
+      setCsrfToken(activeToken);
+
+      const response = await fetch(`/api/clients/${company.id}`, {
+        method: "DELETE",
+        credentials: "same-origin",
+        headers: {
+          "X-CSRFToken": activeToken,
+        },
+      });
+
+      const data = await readJsonResponse(response);
+
+      if (!response.ok || data.success === false) {
+        throw new Error(
+          data.message ||
+            data.error ||
+            "Unable to delete this client company."
+        );
+      }
+
+      setStaff((previous) =>
+        previous.filter(
+          (client) => String(client.id) !== String(company.id)
+        )
+      );
+
+      setClientSuccess(
+        `${company.company_name} was deleted successfully.`
+      );
+    } catch (error) {
+      setClientError(
+        error.message || "An error occurred while deleting the company."
+      );
+    } finally {
+      setClientDeleting(false);
+    }
+  };
+
+  // ------------------------------------------------
   // DERIVED DATA
   // ------------------------------------------------
 
   const backendHealthy = apiStatus.status === "healthy";
   const databaseConnected = apiStatus.database === "connected";
 
-  const filteredStaff = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
-
-    if (!query) return staff;
-
-    return staff.filter((company) =>
+  const clientIndustries = useMemo(
+    () =>
       [
-        company.company_name,
-        company.industry,
-        company.contact_name,
-        company.email,
-        company.phone,
-        company.status,
-      ]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase()
-        .includes(query)
-    );
-  }, [staff, searchQuery]);
+        ...new Set(
+          staff.map((company) => company.industry).filter(Boolean)
+        ),
+      ].sort(),
+    [staff]
+  );
+
+  const filteredStaff = useMemo(() => {
+    const query = clientSearch.trim().toLowerCase();
+
+    return staff.filter((company) => {
+      const matchesSearch =
+        !query ||
+        [
+          company.company_name,
+          company.industry,
+          company.contact_name,
+          company.email,
+          company.phone,
+          company.address,
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase()
+          .includes(query);
+
+      const matchesStatus =
+        clientStatusFilter === "All" ||
+        (company.status || "").toLowerCase() ===
+          clientStatusFilter.toLowerCase();
+
+      const matchesIndustry =
+        clientIndustryFilter === "All" ||
+        company.industry === clientIndustryFilter;
+
+      return matchesSearch && matchesStatus && matchesIndustry;
+    });
+  }, [staff, clientSearch, clientStatusFilter, clientIndustryFilter]);
 
   const selectPage = (page) => {
     setActivePage(page);
@@ -1022,9 +1221,7 @@ function App() {
                   databaseConnected={databaseConnected}
                   onView={() => selectPage("Infrastructure")}
                 />
-                <SecurityPanel
-                  onView={() => selectPage("Security Center")}
-                />
+                <SecurityPanel onView={() => selectPage("Security Center")} />
               </section>
 
               <section className="content-grid bottom-grid">
@@ -1101,6 +1298,20 @@ function App() {
                 </div>
               )}
 
+              {clientError && !showAddClientForm && !editingClient && (
+                <div className="client-feedback client-feedback-error">
+                  <AlertCircle size={17} />
+                  <span>{clientError}</span>
+                  <button
+                    type="button"
+                    onClick={() => setClientError("")}
+                    aria-label="Dismiss error message"
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+              )}
+
               {showAddClientForm && (
                 <form className="client-form" onSubmit={handleAddClient}>
                   <div className="client-form-heading">
@@ -1137,7 +1348,7 @@ function App() {
                         value={clientForm.contact_name}
                         onChange={handleClientFormChange}
                         placeholder="Full name"
-                        maxLength={120}
+                        maxLength={100}
                         required
                       />
                     </div>
@@ -1151,7 +1362,7 @@ function App() {
                         value={clientForm.email}
                         onChange={handleClientFormChange}
                         placeholder="contact@company.com"
-                        maxLength={180}
+                        maxLength={150}
                         required
                       />
                     </div>
@@ -1177,7 +1388,7 @@ function App() {
                         value={clientForm.phone}
                         onChange={handleClientFormChange}
                         placeholder="+212..."
-                        maxLength={40}
+                        maxLength={30}
                       />
                     </div>
 
@@ -1189,7 +1400,7 @@ function App() {
                         value={clientForm.address}
                         onChange={handleClientFormChange}
                         placeholder="City, Country"
-                        maxLength={250}
+                        maxLength={255}
                       />
                     </div>
                   </div>
@@ -1251,11 +1462,17 @@ function App() {
                 </div>
                 <div className="staff-load-status">
                   {staffStatus === "Loaded" ? (
-                    <><CheckCircle2 size={15} /> Data loaded</>
+                    <>
+                      <CheckCircle2 size={15} /> Data loaded
+                    </>
                   ) : staffStatus === "Loading" ? (
-                    <><RefreshCw size={15} /> Loading companies</>
+                    <>
+                      <RefreshCw size={15} /> Loading companies
+                    </>
                   ) : staffStatus === "Unavailable" ? (
-                    <><AlertCircle size={15} /> Unavailable</>
+                    <>
+                      <AlertCircle size={15} /> Unavailable
+                    </>
                   ) : (
                     "Waiting"
                   )}
@@ -1286,57 +1503,157 @@ function App() {
               )}
 
               {staffStatus === "Loaded" && staff.length > 0 && (
-                <div className="staff-table-wrap">
-                  <table className="staff-table">
-                    <thead>
-                      <tr>
-                        <th>COMPANY</th>
-                        <th>INDUSTRY</th>
-                        <th>CONTACT PERSON</th>
-                        <th>EMAIL ADDRESS</th>
-                        <th>PHONE</th>
-                        <th>STATUS</th>
-                      </tr>
-                    </thead>
-
-                    <tbody>
-                      {filteredStaff.map((company) => (
-                        <tr key={company.id}>
-                          <td>
-                            <div className="staff-name-cell">
-                              <span className="staff-avatar">
-                                {(company.company_name || "C")
-                                  .charAt(0)
-                                  .toUpperCase()}
-                              </span>
-                              <strong>
-                                {company.company_name || "Unnamed company"}
-                              </strong>
-                            </div>
-                          </td>
-
-                          <td>{company.industry || "Not specified"}</td>
-                          <td>{company.contact_name || "Not specified"}</td>
-                          <td>{company.email || "Not specified"}</td>
-                          <td>{company.phone || "Not specified"}</td>
-
-                          <td>
-                            <span className="table-status">
-                              <i />
-                              {company.status || "Unknown"}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-
-                  {filteredStaff.length === 0 && (
-                    <div className="table-no-results">
-                      No companies match your search.
+                <>
+                  <div className="client-filter-toolbar">
+                    <div className="client-search-box">
+                      <Search size={17} />
+                      <input
+                        type="search"
+                        value={clientSearch}
+                        onChange={(event) =>
+                          setClientSearch(event.target.value)
+                        }
+                        placeholder="Search companies, contacts, emails..."
+                        aria-label="Search client companies"
+                      />
+                      {clientSearch && (
+                        <button
+                          type="button"
+                          onClick={() => setClientSearch("")}
+                          aria-label="Clear client search"
+                        >
+                          <X size={15} />
+                        </button>
+                      )}
                     </div>
-                  )}
-                </div>
+
+                    <select
+                      value={clientStatusFilter}
+                      onChange={(event) =>
+                        setClientStatusFilter(event.target.value)
+                      }
+                      aria-label="Filter clients by status"
+                    >
+                      <option value="All">All statuses</option>
+                      <option value="Active">Active</option>
+                      <option value="Inactive">Inactive</option>
+                    </select>
+
+                    <select
+                      value={clientIndustryFilter}
+                      onChange={(event) =>
+                        setClientIndustryFilter(event.target.value)
+                      }
+                      aria-label="Filter clients by industry"
+                    >
+                      <option value="All">All industries</option>
+                      {clientIndustries.map((industry) => (
+                        <option key={industry} value={industry}>
+                          {industry}
+                        </option>
+                      ))}
+                    </select>
+
+                    <button
+                      type="button"
+                      className="client-reset-filters"
+                      onClick={() => {
+                        setClientSearch("");
+                        setClientStatusFilter("All");
+                        setClientIndustryFilter("All");
+                      }}
+                    >
+                      <RefreshCw size={14} />
+                      Reset
+                    </button>
+                  </div>
+
+                  <div className="client-results-count">
+                    Showing <strong>{filteredStaff.length}</strong> of{" "}
+                    <strong>{staff.length}</strong> companies
+                  </div>
+
+                  <div className="staff-table-wrap">
+                    <table className="staff-table">
+                      <thead>
+                        <tr>
+                          <th>COMPANY</th>
+                          <th>INDUSTRY</th>
+                          <th>CONTACT PERSON</th>
+                          <th>EMAIL ADDRESS</th>
+                          <th>PHONE</th>
+                          <th>STATUS</th>
+                          <th>ACTIONS</th>
+                        </tr>
+                      </thead>
+
+                      <tbody>
+                        {filteredStaff.map((company) => (
+                          <tr key={company.id}>
+                            <td>
+                              <div className="staff-name-cell">
+                                <span className="staff-avatar">
+                                  {(company.company_name || "C")
+                                    .charAt(0)
+                                    .toUpperCase()}
+                                </span>
+                                <strong>
+                                  {company.company_name || "Unnamed company"}
+                                </strong>
+                              </div>
+                            </td>
+
+                            <td>{company.industry || "Not specified"}</td>
+                            <td>{company.contact_name || "Not specified"}</td>
+                            <td>{company.email || "Not specified"}</td>
+                            <td>{company.phone || "Not specified"}</td>
+
+                            <td>
+                              <span className="table-status">
+                                <i />
+                                {company.status || "Unknown"}
+                              </span>
+                            </td>
+
+                            <td>
+                              <div className="client-row-actions">
+                                <button
+                                  type="button"
+                                  className="client-edit-button"
+                                  onClick={() => handleEditClient(company)}
+                                  title="Edit client"
+                                  aria-label={`Edit ${company.company_name}`}
+                                  disabled={clientDeleting || clientUpdating}
+                                >
+                                  <Pencil size={15} />
+                                  Edit
+                                </button>
+
+                                <button
+                                  type="button"
+                                  className="client-delete-button"
+                                  onClick={() => handleDeleteClient(company)}
+                                  title="Delete client"
+                                  aria-label={`Delete ${company.company_name}`}
+                                  disabled={clientDeleting || clientUpdating}
+                                >
+                                  <Trash2 size={15} />
+                                  {clientDeleting ? "Deleting..." : "Delete"}
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+
+                    {filteredStaff.length === 0 && (
+                      <div className="table-no-results">
+                        No companies match your search.
+                      </div>
+                    )}
+                  </div>
+                </>
               )}
 
               <p className="panel-footnote">
@@ -1344,6 +1661,181 @@ function App() {
                 NEXORA SYSTEMS client database. Contact persons are associated
                 with their respective companies and are not separate clients.
               </p>
+
+              {/* EDIT CLIENT MODAL */}
+              {editingClient && (
+                <div
+                  className="client-modal-overlay"
+                  onClick={(event) => {
+                    if (event.target === event.currentTarget) {
+                      setEditingClient(null);
+                      setClientError("");
+                    }
+                  }}
+                >
+                  <div
+                    className="client-modal"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="edit-client-title"
+                  >
+                    <div className="client-modal-header">
+                      <div>
+                        <div className="client-form-icon">
+                          <Pencil size={20} />
+                        </div>
+                        <div>
+                          <h3 id="edit-client-title">Edit Client</h3>
+                          <p>Update company information and contact details.</p>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        className="client-modal-close"
+                        onClick={() => {
+                          setEditingClient(null);
+                          setClientError("");
+                        }}
+                        disabled={clientUpdating}
+                        aria-label="Close edit form"
+                      >
+                        <X size={20} />
+                      </button>
+                    </div>
+
+                    <form onSubmit={handleUpdateClient}>
+                      <div className="client-form-grid">
+                        <div className="client-field">
+                          <label htmlFor="edit-company">Company name *</label>
+                          <input
+                            id="edit-company"
+                            name="company_name"
+                            value={editingClient.company_name}
+                            onChange={handleEditFormChange}
+                            maxLength={150}
+                            required
+                          />
+                        </div>
+
+                        <div className="client-field">
+                          <label htmlFor="edit-contact">Contact person *</label>
+                          <input
+                            id="edit-contact"
+                            name="contact_name"
+                            value={editingClient.contact_name}
+                            onChange={handleEditFormChange}
+                            maxLength={100}
+                            required
+                          />
+                        </div>
+
+                        <div className="client-field">
+                          <label htmlFor="edit-email">Email address *</label>
+                          <input
+                            id="edit-email"
+                            name="email"
+                            type="email"
+                            value={editingClient.email}
+                            onChange={handleEditFormChange}
+                            maxLength={150}
+                            required
+                          />
+                        </div>
+
+                        <div className="client-field">
+                          <label htmlFor="edit-industry">Industry</label>
+                          <input
+                            id="edit-industry"
+                            name="industry"
+                            value={editingClient.industry}
+                            onChange={handleEditFormChange}
+                            maxLength={100}
+                          />
+                        </div>
+
+                        <div className="client-field">
+                          <label htmlFor="edit-phone">Phone number</label>
+                          <input
+                            id="edit-phone"
+                            name="phone"
+                            type="tel"
+                            value={editingClient.phone}
+                            onChange={handleEditFormChange}
+                            maxLength={30}
+                          />
+                        </div>
+
+                        <div className="client-field">
+                          <label htmlFor="edit-address">Address</label>
+                          <input
+                            id="edit-address"
+                            name="address"
+                            value={editingClient.address}
+                            onChange={handleEditFormChange}
+                            maxLength={255}
+                          />
+                        </div>
+
+                        <div className="client-field">
+                          <label htmlFor="edit-status">Company status</label>
+                          <select
+                            id="edit-status"
+                            name="status"
+                            value={editingClient.status}
+                            onChange={handleEditFormChange}
+                          >
+                            <option value="Active">Active</option>
+                            <option value="Inactive">Inactive</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      {clientError && (
+                        <div className="client-feedback client-feedback-error">
+                          <AlertCircle size={17} />
+                          <span>{clientError}</span>
+                        </div>
+                      )}
+
+                      <div className="client-form-footer">
+                        <span>* Required fields</span>
+                        <div>
+                          <button
+                            type="button"
+                            className="client-cancel-button"
+                            onClick={() => {
+                              setEditingClient(null);
+                              setClientError("");
+                            }}
+                            disabled={clientUpdating}
+                          >
+                            Cancel
+                          </button>
+
+                          <button
+                            type="submit"
+                            className="client-submit-button"
+                            disabled={clientUpdating}
+                          >
+                            {clientUpdating ? (
+                              <>
+                                <span className="button-spinner" />
+                                Updating...
+                              </>
+                            ) : (
+                              <>
+                                <Save size={16} />
+                                Save changes
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    </form>
+                  </div>
+                </div>
+              )}
             </section>
           )}
 
@@ -1590,13 +2082,116 @@ function App() {
                   </strong>
                 </div>
               </div>
+              <div className="panel security-scan-panel">
+                <PanelHeading
+                  title="Security Scan Results"
+                  subtitle="Latest automated analysis from GitHub Actions"
+                  icon={ShieldCheck}
+                />
+
+                {securitySummaryStatus === "loading" && (
+                  <div className="security-scan-message">
+                    <Clock3 size={18} />
+                    Loading the latest security scan results...
+                  </div>
+                )}
+
+                {securitySummaryStatus === "unavailable" && (
+                  <div className="security-scan-message security-scan-error">
+                    <AlertCircle size={18} />
+                    <span>
+                      {securitySummaryError || "Security scan summary is unavailable."}
+                    </span>
+                  </div>
+                )}
+
+                {securitySummaryStatus === "available" && securitySummary && (
+                  <>
+                    <div className="security-scan-meta">
+                      <span>
+                        Branch: <strong>{securitySummary.branch || "Unknown"}</strong>
+                      </span>
+                      <span>
+                        Commit: <strong>{securitySummary.commit?.slice(0, 7) || "Unknown"}</strong>
+                      </span>
+                      <span>
+                        Updated:{" "}
+                        <strong>
+                          {securitySummary.generated_at
+                            ? new Date(securitySummary.generated_at).toLocaleString()
+                            : "Unknown"}
+                        </strong>
+                      </span>
+                    </div>
+
+                    <div className="security-scan-grid">
+                      <div className="security-scan-card">
+                        <div className="security-scan-card-heading">
+                          <span>Bandit</span>
+                          <span className="security-scan-tag">Python SAST</span>
+                        </div>
+                        <strong className="security-scan-number">
+                          {securitySummary.scans.bandit.total}
+                        </strong>
+                        <span className="security-scan-caption">Findings detected</span>
+                        <div className="security-scan-detail">
+                          Medium: {securitySummary.scans.bandit.by_severity.MEDIUM ?? 0}
+                          {" · "}
+                          High: {securitySummary.scans.bandit.by_severity.HIGH ?? 0}
+                        </div>
+                      </div>
+
+                      <div className="security-scan-card">
+                        <div className="security-scan-card-heading">
+                          <span>Trivy</span>
+                          <span className="security-scan-tag">Container & Config</span>
+                        </div>
+                        <strong className="security-scan-number">
+                          {securitySummary.scans.trivy.total}
+                        </strong>
+                        <span className="security-scan-caption">Total findings</span>
+                        <div className="security-scan-detail">
+                          Vulnerabilities: {securitySummary.scans.trivy.vulnerabilities}
+                        </div>
+                        <div className="security-scan-detail">
+                          Misconfigurations: {securitySummary.scans.trivy.misconfigurations}
+                        </div>
+                        <div className="security-scan-detail">
+                          High: {securitySummary.scans.trivy.by_severity.HIGH ?? 0}
+                          {" · "}
+                          Medium: {securitySummary.scans.trivy.by_severity.MEDIUM ?? 0}
+                          {" · "}
+                          Low: {securitySummary.scans.trivy.by_severity.LOW ?? 0}
+                        </div>
+                      </div>
+
+                      <div className="security-scan-card">
+                        <div className="security-scan-card-heading">
+                          <span>Gitleaks</span>
+                          <span className="security-scan-tag">Secret Detection</span>
+                        </div>
+                        <strong className="security-scan-number">
+                          {securitySummary.scans.gitleaks.findings}
+                        </strong>
+                        <span className="security-scan-caption">Secrets detected</span>
+                        <div className="security-scan-detail">
+                          {securitySummary.scans.gitleaks.status === "completed"
+                            ? "Scan completed"
+                            : "Scan status unavailable"}
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
             </section>
           )}
 
           {/* DEPLOYMENTS */}
           {activePage === "Deployments" && (
-            <section className="content-grid">
+            <section className="content-grid deployments-grid">
               <DeploymentPanel />
+
               <div className="panel">
                 <PanelHeading
                   title="Deployment Environment"
@@ -1607,13 +2202,13 @@ function App() {
                   tone="matcha-marker"
                   title="Flask Backend"
                   subtitle="Docker Compose · Port 5000"
-                  label="Backend"
+                  label="Local"
                 />
                 <ActivityRow
                   tone="sky-marker"
                   title="MySQL Database"
                   subtitle="Docker Compose · Port 3306"
-                  label="Database"
+                  label="Local"
                 />
                 <ActivityRow
                   tone="yellow-marker"
@@ -1624,24 +2219,72 @@ function App() {
                 <div className="deployment-notice">
                   <AlertCircle size={17} />
                   <span>
-                    CI/CD pipeline execution is not connected to this page yet.
+                    CI/CD validates the application and builds the Docker image.
+                    Production deployment is not configured yet.
                   </span>
                 </div>
               </div>
+
+              <DeploymentHistoryPanel
+                pipelineRuns={pipelineRuns}
+                pipelineStatus={pipelineStatus}
+                pipelineError={pipelineError}
+              />
             </section>
           )}
 
           {/* MONITORING */}
           {activePage === "Monitoring" && (
-            <section className="panel monitoring-panel">
+            <>
+              <section className="panel monitoring-health-panel">
+                <PanelHeading
+                  title="Application Services Health"
+                  subtitle="Backend and database connectivity · Auto-refresh every 10 seconds"
+                  icon={Activity}
+                />
+
+                <div className="monitoring-service-grid">
+                  <ResourceRow
+                    icon={Server}
+                    title="Flask Backend API"
+                    subtitle={apiStatus.message}
+                    status={
+                      backendHealthy
+                        ? "Healthy"
+                        : apiStatus.status === "Checking"
+                          ? "Checking"
+                          : "Unavailable"
+                    }
+                    tone="sky"
+                  />
+
+                  <ResourceRow
+                    icon={Database}
+                    title="MySQL Database"
+                    subtitle="Application database connectivity"
+                    status={
+                      databaseConnected
+                        ? "Connected"
+                        : apiStatus.database === "Checking"
+                          ? "Checking"
+                          : "Unavailable"
+                    }
+                    tone="matcha"
+                  />
+                </div>
+              </section>
+
+              <section className="panel monitoring-panel">
               <PanelHeading
                 title="Docker Containers Monitoring"
                 subtitle="Live resource usage · Auto-refresh every 10 seconds"
                 icon={Container}
                 extra={
-                  <span className={`monitoring-connection ${
-                    dockerMetrics.status === "Connected" ? "is-connected" : ""
-                  }`}>
+                  <span
+                    className={`monitoring-connection ${
+                      dockerMetrics.status === "Connected" ? "is-connected" : ""
+                    }`}
+                  >
                     <span />
                     {dockerMetrics.status}
                   </span>
@@ -1714,7 +2357,8 @@ function App() {
                   )}
                 </>
               )}
-            </section>
+              </section>
+            </>
           )}
 
           {/* SETTINGS */}
@@ -1951,6 +2595,7 @@ function SecurityPanel({
     </div>
   );
 }
+
 function DeploymentPanel() {
   return (
     <div className="panel deployment-panel">
@@ -1985,6 +2630,130 @@ function DeploymentPanel() {
         status="Local"
         local
       />
+    </div>
+  );
+}
+
+function DeploymentHistoryPanel({
+  pipelineRuns,
+  pipelineStatus,
+  pipelineError,
+}) {
+  return (
+    <div className="panel deployment-history-panel">
+      <PanelHeading
+        title="CI/CD Pipeline History"
+        subtitle="Recent GitHub Actions workflow executions"
+        icon={Workflow}
+        extra={
+          <a
+            className="pipeline-github-link"
+            href="https://github.com/belhaibasanaa/nexora-infrastructure-cloud-security/actions"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub Actions <ArrowUpRight size={14} />
+          </a>
+        }
+      />
+
+      {pipelineStatus === "loading" && (
+        <div className="empty-state">
+          <RefreshCw size={22} />
+          <p>Loading GitHub Actions history...</p>
+        </div>
+      )}
+
+      {pipelineStatus === "unavailable" && (
+        <div className="empty-state error-state">
+          <AlertCircle size={23} />
+          <strong>Pipeline history unavailable</strong>
+          <p>{pipelineError || "Unable to retrieve GitHub Actions runs."}</p>
+        </div>
+      )}
+
+      {pipelineStatus === "no_runs" && (
+        <div className="empty-state">
+          <Workflow size={23} />
+          <strong>No workflow executions found</strong>
+          <p>GitHub Actions has not reported any runs yet.</p>
+        </div>
+      )}
+
+      {pipelineStatus === "available" && pipelineRuns.length > 0 && (
+        <div className="pipeline-history-list">
+          {pipelineRuns.map((run) => {
+            const runState =
+              run.status === "completed"
+                ? run.conclusion || "completed"
+                : run.status || "unknown";
+
+            const stateLabel =
+              runState === "success"
+                ? "Success"
+                : runState === "failure"
+                  ? "Failure"
+                  : runState === "in_progress"
+                    ? "In progress"
+                    : runState === "queued"
+                      ? "Queued"
+                      : runState.charAt(0).toUpperCase() +
+                        runState.slice(1).replaceAll("_", " ");
+
+            return (
+              <article className="pipeline-history-item" key={run.id}>
+                <div className={`pipeline-run-icon pipeline-${runState}`}>
+                  {runState === "success" ? (
+                    <CheckCircle2 size={18} />
+                  ) : runState === "failure" ? (
+                    <AlertCircle size={18} />
+                  ) : (
+                    <Clock3 size={18} />
+                  )}
+                </div>
+
+                <div className="pipeline-run-details">
+                  <strong>
+                    {run.name || run.display_title || "NEXORA CI/CD Workflow"}
+                  </strong>
+                  <span>
+                    {run.head_branch || "Unknown branch"} ·{" "}
+                    {run.head_sha?.slice(0, 7) || "Unknown commit"}
+                  </span>
+                  <time>
+                    {run.created_at
+                      ? new Date(run.created_at).toLocaleString()
+                      : "Date unavailable"}
+                  </time>
+                </div>
+
+                <div className="pipeline-run-actions">
+                  <span className={`pipeline-state pipeline-${runState}`}>
+                    {stateLabel}
+                  </span>
+
+                  {run.html_url && (
+                    <a
+                      href={run.html_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label="Open workflow execution on GitHub"
+                      title="Open GitHub run"
+                    >
+                      <ArrowUpRight size={17} />
+                    </a>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      <p className="pipeline-history-footnote">
+        Automatically refreshed every 60 seconds. These records represent CI/CD
+        workflow executions, not production deployment confirmations.
+      </p>
     </div>
   );
 }
@@ -2086,3 +2855,4 @@ function Metric({ label, value, icon: Icon }) {
 }
 
 export default App;
+

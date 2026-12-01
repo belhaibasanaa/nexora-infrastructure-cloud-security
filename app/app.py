@@ -105,6 +105,7 @@ def initialize_admin():
                     ON DELETE CASCADE
             ) ENGINE=InnoDB
         """)
+
         admin_email = os.environ["ADMIN_EMAIL"].strip().lower()
         admin_password = os.environ["ADMIN_PASSWORD"]
 
@@ -446,14 +447,12 @@ def clients():
         phone = str(data.get("phone") or "").strip()
         address = str(data.get("address") or "").strip()
 
-        # Required fields
         if not company_name or not contact_name or not email:
             return jsonify({
                 "success": False,
                 "error": "Company name, contact name and email are required."
             }), 400
 
-        # Email validation
         email_pattern = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
 
         if not re.match(email_pattern, email):
@@ -462,7 +461,6 @@ def clients():
                 "error": "Please provide a valid email address."
             }), 400
 
-        # Database field length validation
         if len(company_name) > 150:
             return jsonify({
                 "success": False,
@@ -629,6 +627,231 @@ def clients():
 
 
 # --------------------------------------------------
+# EDIT / DELETE CLIENT API
+# --------------------------------------------------
+
+@app.route("/clients/<int:client_id>", methods=["PATCH", "DELETE"])
+@login_required
+def manage_client(client_id):
+
+    conn = None
+    cursor = None
+
+    try:
+        conn = get_db()
+        cursor = conn.cursor(dictionary=True)
+
+        # Verify that the company exists
+        cursor.execute(
+            """
+            SELECT id, company_name, industry, contact_name,
+                   email, phone, address, status
+            FROM clients
+            WHERE id = %s AND client_type = 'Company'
+            """,
+            (client_id,)
+        )
+
+        client = cursor.fetchone()
+
+        if not client:
+            return jsonify({
+                "success": False,
+                "error": "Company not found."
+            }), 404
+
+        # ------------------------------------------
+        # DELETE CLIENT - SAFE DELETION
+        # ------------------------------------------
+
+        if request.method == "DELETE":
+
+            cursor.execute(
+                """
+                SELECT COUNT(*) AS total
+                FROM client_servers
+                WHERE client_id = %s
+                """,
+                (client_id,)
+            )
+
+            server_count = cursor.fetchone()["total"]
+
+            if server_count > 0:
+                return jsonify({
+                    "success": False,
+                    "error": (
+                        f"This company has {server_count} infrastructure "
+                        "server(s). Remove or reassign them before deleting."
+                    )
+                }), 409
+
+            cursor.execute(
+                """
+                DELETE FROM clients
+                WHERE id = %s AND client_type = 'Company'
+                """,
+                (client_id,)
+            )
+
+            conn.commit()
+
+            return jsonify({
+                "success": True,
+                "message": "Company deleted successfully."
+            }), 200
+
+        # ------------------------------------------
+        # UPDATE CLIENT
+        # ------------------------------------------
+
+        data = request.get_json(silent=True)
+
+        if not isinstance(data, dict):
+            return jsonify({
+                "success": False,
+                "error": "Invalid JSON request."
+            }), 400
+
+        company_name = str(
+            data.get("company_name", client["company_name"]) or ""
+        ).strip()
+
+        contact_name = str(
+            data.get("contact_name", client["contact_name"]) or ""
+        ).strip()
+
+        email = str(
+            data.get("email", client["email"]) or ""
+        ).strip().lower()
+
+        industry = str(
+            data.get("industry", client["industry"] or "") or ""
+        ).strip()
+
+        phone = str(
+            data.get("phone", client["phone"] or "") or ""
+        ).strip()
+
+        address = str(
+            data.get("address", client["address"] or "") or ""
+        ).strip()
+
+        status = str(
+            data.get("status", client["status"] or "Active") or ""
+        ).strip()
+
+        # Required fields
+        if not company_name or not contact_name or not email:
+            return jsonify({
+                "success": False,
+                "error": "Company name, contact name and email are required."
+            }), 400
+
+        # Email validation
+        if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
+            return jsonify({
+                "success": False,
+                "error": "Please provide a valid email address."
+            }), 400
+
+        # Field length validation
+        limits = {
+            "Company name": (company_name, 150),
+            "Contact name": (contact_name, 100),
+            "Email": (email, 150),
+            "Industry": (industry, 100),
+            "Phone": (phone, 30),
+            "Address": (address, 255)
+        }
+
+        for field, (value, maximum) in limits.items():
+            if len(value) > maximum:
+                return jsonify({
+                    "success": False,
+                    "error": f"{field} must not exceed {maximum} characters."
+                }), 400
+
+        # Status validation
+        if status not in ["Active", "Inactive"]:
+            return jsonify({
+                "success": False,
+                "error": "Status must be Active or Inactive."
+            }), 400
+
+        # Update company
+        cursor.execute(
+            """
+            UPDATE clients
+            SET
+                company_name = %s,
+                full_name = %s,
+                contact_name = %s,
+                email = %s,
+                industry = %s,
+                phone = %s,
+                address = %s,
+                status = %s
+            WHERE id = %s AND client_type = 'Company'
+            """,
+            (
+                company_name,
+                contact_name,
+                contact_name,
+                email,
+                industry or None,
+                phone or None,
+                address or None,
+                status,
+                client_id
+            )
+        )
+
+        conn.commit()
+
+        # Return updated company
+        cursor.execute(
+            """
+            SELECT id, company_name, industry, contact_name,
+                   email, phone, address, status
+            FROM clients
+            WHERE id = %s
+            """,
+            (client_id,)
+        )
+
+        updated_client = cursor.fetchone()
+
+        return jsonify({
+            "success": True,
+            "message": "Company updated successfully.",
+            "client": updated_client
+        }), 200
+
+    except mysql.connector.IntegrityError:
+        if conn:
+            conn.rollback()
+
+        return jsonify({
+            "success": False,
+            "error": "This email is already registered or the company has related records."
+        }), 409
+
+    except Exception:
+        if conn:
+            conn.rollback()
+
+        app.logger.exception("Manage client API error")
+
+        return jsonify({
+            "success": False,
+            "error": "Unable to process the client request."
+        }), 500
+
+    finally:
+        close_db(cursor, conn)
+
+
 # --------------------------------------------------
 # CLIENT INFRASTRUCTURE API
 # --------------------------------------------------
@@ -876,6 +1099,8 @@ def client_server_detail(server_id):
     finally:
         close_db(cursor, conn)
 
+
+# --------------------------------------------------
 # CUSTOMER MANAGEMENT - ORIGINAL WEB ROUTES
 # --------------------------------------------------
 
@@ -1072,4 +1297,4 @@ def edit_customer(client_id):
 
 if __name__ == "__main__":
     initialize_admin()
-    app.run(host="0.0.0.0", port=5000)
+    app.run(host=os.getenv("FLASK_HOST", "127.0.0.1"), port=5000)

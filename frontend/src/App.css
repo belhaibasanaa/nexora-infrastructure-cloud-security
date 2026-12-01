@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap");
+﻿@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap");
 
 /* ==================================================
    CAMPUSGUARD DESIGN SYSTEM
@@ -2819,5 +2819,410 @@ input:focus-visible {
 
   .ci-inventory-heading select {
     width: 100%;
+  }
+}
+/* NEXORA - Client Management Filters */
+.client-filter-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 22px 0 12px;
+}
+
+.client-search-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 260px;
+  min-width: 220px;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  background: #fff;
+  color: #6b7280;
+}
+
+.client-search-box:focus-within {
+  border-color: #d45b52;
+  box-shadow: 0 0 0 3px rgba(212, 91, 82, 0.10);
+}
+
+.client-search-box input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #252525;
+  font: inherit;
+}
+
+.client-search-box button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  color: #777;
+  cursor: pointer;
+}
+
+.client-filter-toolbar select {
+  min-height: 42px;
+  min-width: 145px;
+  padding: 0 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  background: #fff;
+  color: #333;
+  font: inherit;
+  cursor: pointer;
+}
+
+.client-filter-toolbar select:focus {
+  outline: 0;
+  border-color: #d45b52;
+  box-shadow: 0 0 0 3px rgba(212, 91, 82, 0.10);
+}
+
+.client-reset-filters {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 42px;
+  padding: 0 14px;
+  border: 1px solid #ead6d2;
+  border-radius: 10px;
+  background: #fff8f6;
+  color: #b94c43;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.client-reset-filters:hover {
+  background: #fcebe8;
+  border-color: #dca49d;
+}
+
+.client-results-count {
+  margin: 0 0 12px;
+  color: #777;
+  font-size: 13px;
+}
+
+.client-results-count strong {
+  color: #292929;
+  font-weight: 700;
+}
+
+@media (max-width: 700px) {
+  .client-filter-toolbar {
+    align-items: stretch;
+  }
+
+  .client-search-box {
+    flex-basis: 100%;
+  }
+
+  .client-filter-toolbar select {
+    flex: 1 1 130px;
+    min-width: 0;
+  }
+
+  .client-reset-filters {
+    flex: 1 1 100%;
+  }
+}
+
+/* ==================================================
+   DEPLOYMENTS - CI/CD HISTORY
+================================================== */
+
+.deployments-grid {
+  align-items: start;
+}
+
+.deployment-history-panel {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.pipeline-github-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--cg-muted);
+  font-size: 10px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.pipeline-github-link:hover {
+  color: var(--cg-primary, #bd5555);
+}
+
+.pipeline-history-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.pipeline-history-item {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 15px 0;
+  border-bottom: 1px solid #f0eee9;
+  min-width: 0;
+}
+
+.pipeline-history-item:last-child {
+  border-bottom: 0;
+}
+
+.pipeline-run-icon {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: #f4f1eb;
+  color: #85847d;
+}
+
+.pipeline-run-icon.pipeline-success {
+  background: #edf5e9;
+  color: #66885e;
+}
+
+.pipeline-run-icon.pipeline-failure {
+  background: #fbeeee;
+  color: #bd5555;
+}
+
+.pipeline-run-icon.pipeline-in_progress,
+.pipeline-run-icon.pipeline-queued {
+  background: #fbf5e5;
+  color: #a1843d;
+}
+
+.pipeline-run-details {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pipeline-run-details strong {
+  color: var(--cg-text, #33332f);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.pipeline-run-details span,
+.pipeline-run-details time {
+  color: var(--cg-muted, #92928a);
+  font-size: 9px;
+  overflow-wrap: anywhere;
+}
+
+.pipeline-run-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.pipeline-run-actions > a {
+  display: grid;
+  place-items: center;
+  color: var(--cg-muted, #92928a);
+}
+
+.pipeline-run-actions > a:hover {
+  color: var(--cg-primary, #bd5555);
+}
+
+.pipeline-state {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 9px;
+  border-radius: 20px;
+  background: #f2f1ed;
+  color: #77766e;
+  font-size: 9px;
+  font-weight: 800;
+  text-transform: capitalize;
+}
+
+.pipeline-state.pipeline-success {
+  background: #edf5e9;
+  color: #66885e;
+}
+
+.pipeline-state.pipeline-failure {
+  background: #fbeeee;
+  color: #bd5555;
+}
+
+.pipeline-state.pipeline-in_progress,
+.pipeline-state.pipeline-queued {
+  background: #fbf5e5;
+  color: #92783b;
+}
+
+.pipeline-history-footnote {
+  margin: 13px 0 0;
+  color: var(--cg-muted, #92928a);
+  font-size: 9px;
+  line-height: 1.6;
+}
+
+/* ==================================================
+   MONITORING - APPLICATION SERVICES HEALTH
+================================================== */
+
+.monitoring-health-panel {
+  margin-bottom: 18px;
+}
+
+.monitoring-service-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 28px;
+}
+
+.monitoring-service-grid .resource-row {
+  min-width: 0;
+}
+
+@media (max-width: 700px) {
+  .monitoring-service-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .pipeline-history-item {
+    align-items: flex-start;
+    gap: 9px;
+  }
+
+  .pipeline-run-actions {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 7px;
+  }
+
+  .pipeline-run-details strong {
+    line-height: 1.5;
+  }
+}
+
+/* SECURITY SCAN RESULTS */
+.security-scan-panel {
+  grid-column: 1 / -1;
+}
+
+.security-scan-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  padding: 12px 0 16px;
+  color: #858780;
+  font-size: 10px;
+  border-bottom: 1px solid #f0eadf;
+}
+
+.security-scan-meta strong {
+  color: #50534d;
+  font-weight: 600;
+}
+
+.security-scan-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.security-scan-card {
+  min-width: 0;
+  padding: 17px;
+  border: 1px solid #eee9df;
+  border-radius: 12px;
+  background: #fcfaf6;
+}
+
+.security-scan-card-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: #454840;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.security-scan-tag {
+  padding: 5px 7px;
+  border-radius: 6px;
+  background: #edf2e8;
+  color: #718967;
+  font-size: 8px;
+  font-weight: 600;
+}
+
+.security-scan-number {
+  display: block;
+  margin-top: 17px;
+  color: #a94d43;
+  font-size: 30px;
+  line-height: 1;
+}
+
+.security-scan-caption {
+  display: block;
+  margin-top: 7px;
+  color: #858780;
+  font-size: 10px;
+}
+
+.security-scan-detail {
+  margin-top: 10px;
+  color: #686b65;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.security-scan-message {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 10px;
+  background: #fcfaf6;
+  color: #686b65;
+  font-size: 11px;
+}
+
+.security-scan-error {
+  background: #fbf0ed;
+  color: #a94d43;
+}
+
+@media (max-width: 760px) {
+  .security-scan-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .security-scan-meta {
+    flex-direction: column;
+    gap: 8px;
   }
 }
