@@ -3226,3 +3226,145 @@ input:focus-visible {
     gap: 8px;
   }
 }
+/* NEXORA - Monitoring Resources and Alerts */
+.alert-count,
+.monitoring-history-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 12px;
+  border-radius: 20px;
+  background: #f5eee5;
+  color: #65594d;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.monitoring-alert-list,
+.monitoring-history-list {
+  display: grid;
+  gap: 12px;
+}
+
+.monitoring-alert-item,
+.monitoring-history-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 15px;
+  border: 1px solid #eee8df;
+  border-radius: 13px;
+  background: #fffdfa;
+}
+
+.monitoring-alert-item.alert-critical {
+  border-left: 4px solid #d94b45;
+}
+
+.monitoring-alert-item.alert-warning {
+  border-left: 4px solid #e5b84b;
+}
+
+.monitoring-alert-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 11px;
+  background: #fbe9e6;
+  color: #c84740;
+}
+
+.monitoring-alert-content,
+.monitoring-history-main {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+}
+
+.monitoring-alert-content strong,
+.monitoring-history-main strong {
+  color: #292d2a;
+  font-size: 13px;
+}
+
+.monitoring-alert-content span,
+.monitoring-history-main span {
+  color: #77736c;
+  font-size: 12px;
+}
+
+.monitoring-alert-content small,
+.monitoring-history-main small {
+  color: #999187;
+  font-size: 11px;
+}
+
+.monitoring-alert-meta {
+  display: grid;
+  justify-items: end;
+  gap: 5px;
+}
+
+.monitoring-alert-meta strong {
+  color: #393a35;
+  font-size: 14px;
+}
+
+.monitoring-severity {
+  padding: 5px 9px;
+  border-radius: 20px;
+  background: #fbe5e2;
+  color: #bd3934;
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.monitoring-history-item {
+  justify-content: space-between;
+}
+
+.history-status {
+  padding: 6px 10px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.history-active {
+  background: #fbe5e2;
+  color: #bd3934;
+}
+
+.history-resolved {
+  background: #e8f2e6;
+  color: #527c4e;
+}
+
+.monitoring-empty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 20px;
+  color: #77736c;
+  font-size: 13px;
+}
+
+.monitoring-empty svg {
+  color: #71956b;
+  flex-shrink: 0;
+}
+
+@media (max-width: 650px) {
+  .monitoring-alert-item,
+  .monitoring-history-item {
+    align-items: flex-start;
+  }
+
+  .monitoring-alert-meta {
+    min-width: 65px;
+  }
+}

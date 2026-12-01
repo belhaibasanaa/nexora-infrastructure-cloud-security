@@ -37,3 +37,5 @@ backups/
 # Accidental and recovery files
 *.accidental-js-backup
 *.recovery-broken
+
+docker-metrics/alerts-history.json

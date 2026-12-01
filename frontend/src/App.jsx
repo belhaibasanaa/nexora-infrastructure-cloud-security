@@ -1,4 +1,4 @@
-
+﻿
 import { useEffect, useMemo, useState } from "react";
 import {
   LayoutDashboard,
@@ -67,6 +67,9 @@ const initialDockerMetrics = {
   stoppedCount: null,
   updatedAt: null,
   containers: [],
+  system: null,
+  alerts: [],
+  alertHistory: [],
   status: "Checking",
 };
 
@@ -130,6 +133,7 @@ function App() {
     status: "Checking",
     database: "Checking",
     message: "Checking backend connection",
+    responseTimeMs: null,
   });
 
   const [dockerMetrics, setDockerMetrics] = useState(initialDockerMetrics);
@@ -313,6 +317,8 @@ function App() {
     let cancelled = false;
 
     const checkHealth = async () => {
+      const startedAt = performance.now();
+
       try {
         const response = await fetch("/api/health", {
           credentials: "same-origin",
@@ -321,11 +327,13 @@ function App() {
         if (!response.ok) throw new Error("Backend unavailable");
 
         const data = await readJsonResponse(response);
+        const responseTimeMs = Math.round(performance.now() - startedAt);
 
         if (cancelled) return;
 
         setApiStatus({
           status: data.status || "Unknown",
+          responseTimeMs,
           database: data.database || "Unknown",
           message:
             data.status === "healthy"
@@ -338,6 +346,7 @@ function App() {
             status: "Unavailable",
             database: "Unknown",
             message: "Cannot connect to Flask API",
+            responseTimeMs: Math.round(performance.now() - startedAt),
           });
         }
       }
@@ -380,6 +389,9 @@ function App() {
           stoppedCount: data.stoppedCount ?? 0,
           updatedAt: data.updatedAt ?? null,
           containers: Array.isArray(data.containers) ? data.containers : [],
+          system: data.system ?? null,
+          alerts: Array.isArray(data.alerts) ? data.alerts : [],
+          alertHistory: Array.isArray(data.alertHistory) ? data.alertHistory : [],
           status: "Connected",
         });
       } catch {
@@ -992,12 +1004,12 @@ function App() {
 
             <div className="login-security-note">
               <Lock size={15} />
-              <span>Protected session · Authorized access only</span>
+              <span>Protected session Â· Authorized access only</span>
             </div>
           </section>
 
           <footer className="login-footer">
-            © 2026 NEXORA SYSTEMS · IT INFRASTRUCTURE &amp; CLOUD SECURITY
+            Â© 2026 NEXORA SYSTEMS Â· IT INFRASTRUCTURE &amp; CLOUD SECURITY
           </footer>
         </div>
       </main>
@@ -1130,7 +1142,7 @@ function App() {
             <div>
               <div className="page-eyebrow">
                 <span className="eyebrow-dot" />
-                NEXORA SYSTEMS · CLOUD SECURITY OPERATIONS
+                NEXORA SYSTEMS Â· CLOUD SECURITY OPERATIONS
               </div>
               <h1>{activePage}</h1>
               <p>{descriptions[activePage]}</p>
@@ -1945,21 +1957,21 @@ function App() {
                   <ResourceRow
                     icon={Cpu}
                     title="Flask Application"
-                    subtitle="security-flask · Port 5000"
+                    subtitle="security-flask Â· Port 5000"
                     status={backendHealthy ? "Online" : "Unavailable"}
                     tone="sky"
                   />
                   <ResourceRow
                     icon={Database}
                     title="MySQL Database"
-                    subtitle="security-mysql · Port 3306"
+                    subtitle="security-mysql Â· Port 3306"
                     status={databaseConnected ? "Connected" : "Unavailable"}
                     tone="matcha"
                   />
                   <ResourceRow
                     icon={Cloud}
                     title="React Frontend"
-                    subtitle="Vite development server · Port 5173"
+                    subtitle="Vite development server Â· Port 5173"
                     status="Development"
                     tone="yellow"
                   />
@@ -2136,7 +2148,7 @@ function App() {
                         <span className="security-scan-caption">Findings detected</span>
                         <div className="security-scan-detail">
                           Medium: {securitySummary.scans.bandit.by_severity.MEDIUM ?? 0}
-                          {" · "}
+                          {" Â· "}
                           High: {securitySummary.scans.bandit.by_severity.HIGH ?? 0}
                         </div>
                       </div>
@@ -2158,9 +2170,9 @@ function App() {
                         </div>
                         <div className="security-scan-detail">
                           High: {securitySummary.scans.trivy.by_severity.HIGH ?? 0}
-                          {" · "}
+                          {" Â· "}
                           Medium: {securitySummary.scans.trivy.by_severity.MEDIUM ?? 0}
-                          {" · "}
+                          {" Â· "}
                           Low: {securitySummary.scans.trivy.by_severity.LOW ?? 0}
                         </div>
                       </div>
@@ -2201,19 +2213,19 @@ function App() {
                 <ActivityRow
                   tone="matcha-marker"
                   title="Flask Backend"
-                  subtitle="Docker Compose · Port 5000"
+                  subtitle="Docker Compose Â· Port 5000"
                   label="Local"
                 />
                 <ActivityRow
                   tone="sky-marker"
                   title="MySQL Database"
-                  subtitle="Docker Compose · Port 3306"
+                  subtitle="Docker Compose Â· Port 3306"
                   label="Local"
                 />
                 <ActivityRow
                   tone="yellow-marker"
                   title="React Frontend"
-                  subtitle="Vite development server · Port 5173"
+                  subtitle="Vite development server Â· Port 5173"
                   label="Local"
                 />
                 <div className="deployment-notice">
@@ -2239,7 +2251,7 @@ function App() {
               <section className="panel monitoring-health-panel">
                 <PanelHeading
                   title="Application Services Health"
-                  subtitle="Backend and database connectivity · Auto-refresh every 10 seconds"
+                  subtitle="Backend and database connectivity Â· Auto-refresh every 10 seconds"
                   icon={Activity}
                 />
 
@@ -2274,10 +2286,164 @@ function App() {
                 </div>
               </section>
 
+              {/* SYSTEM RESOURCES */}
+              <section className="panel monitoring-panel">
+                <PanelHeading
+                  title="System Resources"
+                  subtitle="Live host resource utilization"
+                  icon={Activity}
+                />
+
+                <div className="stats-grid monitoring-stats">
+                  <StatCard
+                    label="CPU Usage"
+                    value={`${Number(dockerMetrics.system?.cpuPercent ?? 0).toFixed(1)}%`}
+                    detail="Host processor utilization"
+                    icon={Activity}
+                    tone="sky"
+                  />
+                  <StatCard
+                    label="Memory Usage"
+                    value={`${Number(dockerMetrics.system?.memoryPercent ?? 0).toFixed(1)}%`}
+                    detail={`${dockerMetrics.system?.memoryUsedGB ?? 0} GB used / ${dockerMetrics.system?.memoryTotalGB ?? 0} GB`}
+                    icon={Database}
+                    tone="matcha"
+                  />
+                  <StatCard
+                    label="Disk C: Usage"
+                    value={`${Number(dockerMetrics.system?.disks?.[0]?.usagePercent ?? 0).toFixed(1)}%`}
+                    detail={`${dockerMetrics.system?.disks?.[0]?.freeGB ?? 0} GB free`}
+                    icon={Server}
+                    tone="yellow"
+                  />
+                  <StatCard
+                    label="API Response"
+                    value={
+                      apiStatus.responseTimeMs == null
+                        ? "--"
+                        : `${apiStatus.responseTimeMs} ms`
+                    }
+                    detail="Flask health endpoint"
+                    icon={Clock3}
+                    tone="sky"
+                  />
+                </div>
+              </section>
+
+              {/* ACTIVE ALERTS */}
+              <section className="panel monitoring-panel">
+                <PanelHeading
+                  title="Active Alerts"
+                  subtitle="Current infrastructure warnings and critical events"
+                  icon={AlertCircle}
+                  extra={
+                    <span className="alert-count">
+                      {dockerMetrics.alerts.length} Active
+                    </span>
+                  }
+                />
+
+                {dockerMetrics.alerts.length === 0 ? (
+                  <div className="monitoring-empty">
+                    <ShieldCheck size={22} />
+                    <span>No active alerts. All monitored resources are within thresholds.</span>
+                  </div>
+                ) : (
+                  <div className="monitoring-alert-list">
+                    {dockerMetrics.alerts.map((alert, index) => (
+                      <div
+                        className={`monitoring-alert-item ${
+                          alert.severity?.toLowerCase() === "critical"
+                            ? "alert-critical"
+                            : "alert-warning"
+                        }`}
+                        key={`${alert.source}-${alert.title}-${index}`}
+                      >
+                        <div className="monitoring-alert-icon">
+                          <AlertCircle size={19} />
+                        </div>
+                        <div className="monitoring-alert-content">
+                          <strong>{alert.title}</strong>
+                          <span>{alert.message}</span>
+                          <small>{alert.source}</small>
+                        </div>
+                        <div className="monitoring-alert-meta">
+                          <span className="monitoring-severity">
+                            {alert.severity}
+                          </span>
+                          <strong>{alert.value}%</strong>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              {/* ALERT HISTORY */}
+              <section className="panel monitoring-panel">
+                <PanelHeading
+                  title="Alert History"
+                  subtitle="Historical events and resolution status"
+                  icon={Clock3}
+                  extra={
+                    <span className="monitoring-history-count">
+                      {dockerMetrics.alertHistory.length} Events
+                    </span>
+                  }
+                />
+
+                {dockerMetrics.alertHistory.length === 0 ? (
+                  <div className="monitoring-empty">
+                    <Clock3 size={22} />
+                    <span>No alert history recorded yet.</span>
+                  </div>
+                ) : (
+                  <div className="monitoring-history-list">
+                    {dockerMetrics.alertHistory.map((alert, index) => (
+                      <div
+                        className="monitoring-history-item"
+                        key={`${alert.key}-${index}`}
+                      >
+                        <div className="monitoring-history-main">
+                          <strong>{alert.title}</strong>
+                          <span>{alert.source} · {alert.severity}</span>
+                          <small>
+                            First seen:{" "}
+                            {alert.firstSeen
+                              ? new Date(alert.firstSeen).toLocaleString()
+                              : "Unknown"}
+                          </small>
+                          <small>
+                            Last seen:{" "}
+                            {alert.lastSeen
+                              ? new Date(alert.lastSeen).toLocaleString()
+                              : "Unknown"}
+                          </small>
+                          {alert.resolvedAt && (
+                            <small>
+                              Resolved: {new Date(alert.resolvedAt).toLocaleString()}
+                            </small>
+                          )}
+                        </div>
+                        <span
+                          className={`history-status ${
+                            alert.status === "Active"
+                              ? "history-active"
+                              : "history-resolved"
+                          }`}
+                        >
+                          {alert.status}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+
               <section className="panel monitoring-panel">
               <PanelHeading
                 title="Docker Containers Monitoring"
-                subtitle="Live resource usage · Auto-refresh every 10 seconds"
+                subtitle="Live resource usage Â· Auto-refresh every 10 seconds"
                 icon={Container}
                 extra={
                   <span
@@ -2385,7 +2551,7 @@ function App() {
                 </div>
                 <div className="admin-info-row">
                   <span>Session security</span>
-                  <strong>HttpOnly · SameSite Lax</strong>
+                  <strong>HttpOnly Â· SameSite Lax</strong>
                 </div>
                 <button
                   className="settings-logout-button"
@@ -2424,7 +2590,7 @@ function App() {
           )}
 
           <footer className="workspace-footer">
-            <span>© 2026 NEXORA SYSTEMS — IT Infrastructure &amp; Cloud Security</span>
+            <span>Â© 2026 NEXORA SYSTEMS â€” IT Infrastructure &amp; Cloud Security</span>
             <span>
               <i />
               Local development environment
@@ -2491,21 +2657,21 @@ function InfrastructurePanel({
         <ResourceRow
           icon={Cpu}
           title="Flask Application"
-          subtitle="security-flask · Port 5000"
+          subtitle="security-flask Â· Port 5000"
           status={backendHealthy ? "Online" : "Unavailable"}
           tone="sky"
         />
         <ResourceRow
           icon={Database}
           title="MySQL Database"
-          subtitle="security-mysql · Port 3306"
+          subtitle="security-mysql Â· Port 3306"
           status={databaseConnected ? "Connected" : "Unavailable"}
           tone="matcha"
         />
         <ResourceRow
           icon={Container}
           title="React Frontend"
-          subtitle="Vite development server · Port 5173"
+          subtitle="Vite development server Â· Port 5173"
           status="Development"
           tone="yellow"
         />
@@ -2717,7 +2883,7 @@ function DeploymentHistoryPanel({
                     {run.name || run.display_title || "NEXORA CI/CD Workflow"}
                   </strong>
                   <span>
-                    {run.head_branch || "Unknown branch"} ·{" "}
+                    {run.head_branch || "Unknown branch"} Â·{" "}
                     {run.head_sha?.slice(0, 7) || "Unknown commit"}
                   </span>
                   <time>
@@ -2855,4 +3021,7 @@ function Metric({ label, value, icon: Icon }) {
 }
 
 export default App;
+
+
+
 
