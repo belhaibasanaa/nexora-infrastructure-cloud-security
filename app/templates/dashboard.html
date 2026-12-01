@@ -1,0 +1,100 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NEXORA | Dashboard</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+
+    <aside class="sidebar">
+        <h2 class="logo">NEXORA<span>.</span></h2>
+
+        <p class="menu-title">MENU</p>
+        <nav>
+            <a href="/" class="active">Dashboard</a>
+            <a href="/customers">Customers</a>
+            <a href="/backups">Backups</a>
+        </nav>
+
+        <div class="sidebar-footer">
+            Customer Management
+        </div>
+    </aside>
+
+    <main class="main-content">
+
+        <header class="topbar">
+            <div>
+                <h1>Dashboard</h1>
+                <p>Welcome to your customer management space.</p>
+            </div>
+            <div class="profile">Admin</div>
+        </header>
+
+        <section class="welcome">
+            <h2>Welcome back!</h2>
+            <p>Manage your customers and keep your business organized.</p>
+        </section>
+
+        <section class="stats">
+            <div class="stat-card">
+                <p>Total Customers</p>
+                <h2>{{ total_clients }}</h2>
+            </div>
+
+            <div class="stat-card">
+                <p>Database Status</p>
+                <h2 class="status">{{ database_status }}</h2>
+            </div>
+
+            <div class="stat-card">
+                <p>Platform</p>
+                <h2>NEXORA</h2>
+            </div>
+        </section>
+
+        <section class="customers-section">
+            <div class="section-header">
+                <div>
+                    <h2>Recent Customers</h2>
+                    <p>Your latest registered customers</p>
+                </div>
+                <a href="/customers" class="view-link">View all</a>
+            </div>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Full Name</th>
+                        <th>Email</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {% for client in clients %}
+                    <tr>
+                        <td>{{ client.id }}</td>
+                        <td>{{ client.full_name }}</td>
+                        <td>{{ client.email }}</td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="3">No customers found.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </section>
+
+        <footer>
+            © 2026 NEXORA. All rights reserved.
+        </footer>
+
+    </main>
+
+</body>
+</html>
+
