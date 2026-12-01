@@ -1,0 +1,36 @@
+﻿{
+  "schema_version": 1,
+  "generated_at": "2026-12-01T02:10:54.308943+00:00",
+  "commit": "965363576af0866d3df05923717d242e51d76fb0",
+  "branch": "main",
+  "scans": {
+    "bandit": {
+      "status": "completed",
+      "total": 1,
+      "by_severity": {
+        "UNKNOWN": 0,
+        "LOW": 0,
+        "MEDIUM": 1,
+        "HIGH": 0,
+        "CRITICAL": 0
+      }
+    },
+    "trivy": {
+      "status": "completed",
+      "total": 3,
+      "vulnerabilities": 0,
+      "misconfigurations": 3,
+      "by_severity": {
+        "UNKNOWN": 0,
+        "LOW": 2,
+        "MEDIUM": 0,
+        "HIGH": 1,
+        "CRITICAL": 0
+      }
+    },
+    "gitleaks": {
+      "status": "completed",
+      "findings": 0
+    }
+  }
+}

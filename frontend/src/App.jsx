@@ -137,6 +137,9 @@ function App() {
   const [pipelineRun, setPipelineRun] = useState(null);
   const [pipelineStatus, setPipelineStatus] = useState("loading");
   const [pipelineError, setPipelineError] = useState("");
+  const [securitySummary, setSecuritySummary] = useState(null);
+  const [securitySummaryStatus, setSecuritySummaryStatus] = useState("loading");
+  const [securitySummaryError, setSecuritySummaryError] = useState("");
   const [staff, setStaff] = useState([]);
   const [staffStatus, setStaffStatus] = useState("Not loaded");
 
@@ -443,6 +446,57 @@ function App() {
     fetchLatestPipeline();
 
     const interval = setInterval(fetchLatestPipeline, 60000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [authenticated]);
+  // ------------------------------------------------
+  // SECURITY CENTER - LATEST SECURITY SCAN SUMMARY
+  // ------------------------------------------------
+
+  useEffect(() => {
+    if (!authenticated) return;
+
+    let cancelled = false;
+
+    const fetchSecuritySummary = async () => {
+      try {
+        const response = await fetch(
+          "https://raw.githubusercontent.com/belhaibasanaa/nexora-infrastructure-cloud-security/main/security-summary/latest.json",
+          { cache: "no-store" }
+        );
+
+        if (!response.ok) {
+          throw new Error("Unable to retrieve the security scan summary.");
+        }
+
+        const data = await response.json();
+
+        if (!data.scans || !data.scans.bandit ||
+            !data.scans.trivy || !data.scans.gitleaks) {
+          throw new Error("Security summary format is invalid.");
+        }
+
+        if (cancelled) return;
+
+        setSecuritySummary(data);
+        setSecuritySummaryStatus("available");
+        setSecuritySummaryError("");
+      } catch (error) {
+        if (!cancelled) {
+          setSecuritySummaryStatus("unavailable");
+          setSecuritySummaryError(
+            error.message || "Security summary is temporarily unavailable."
+          );
+        }
+      }
+    };
+
+    fetchSecuritySummary();
+
+    const interval = setInterval(fetchSecuritySummary, 60000);
 
     return () => {
       cancelled = true;

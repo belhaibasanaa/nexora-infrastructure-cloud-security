@@ -89,7 +89,7 @@ jobs:
     name: Security Scanning
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
 
     steps:
       - name: Checkout repository
@@ -231,16 +231,3 @@ jobs:
           name: nexora-security-summary
           path: security-summary/latest.json
           if-no-files-found: error
-
-      - name: Publish Summary to Repository
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add security-summary/latest.json
-          if ! git diff --cached --quiet; then
-            git commit -m "Update sanitized security summary [skip ci]"
-            git push
-          else
-            echo "Security summary has no changes."
-          fi
